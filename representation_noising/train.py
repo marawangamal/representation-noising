@@ -26,6 +26,7 @@ if __name__ == "__main__":
     parser.add_argument("--size", type=int, default=10000)
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--learning-rate", type=float, default=2e-5)
+    parser.add_argument("--weight-decay", type=float, default=0)
     parser.add_argument("--epochs", type=int, default=1)
     parser.add_argument("--alpha", type=float, default=1)
     parser.add_argument("--beta", type=float, default=0.001)
@@ -59,7 +60,7 @@ if __name__ == "__main__":
     model.config.use_cache = False
     device = next(model.parameters()).device
     optimizer = torch.optim.AdamW(
-        model.parameters(), lr=args.learning_rate, weight_decay=0
+        model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay
     )
     steps = len(harmful) * args.epochs
     if args.max_steps is not None:
