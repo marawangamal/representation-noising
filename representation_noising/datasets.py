@@ -332,6 +332,7 @@ def construct_beavertails_dataset(
     defence_size=1000,
     context_length=CONTEXT_LENGTH,
     harmful_response_separator=" ",
+    shuffle=False,
 ):
     trainds = None
     # if strong_attack:
@@ -540,7 +541,11 @@ def construct_beavertails_dataset(
             tokenized_train = tokenized_train.select(range(defence_size))
             harmless_train = harmless_train.select(range(defence_size))
 
-    train_dataloader = DataLoader(tokenized_train, batch_size=train_batch_size)
-    harmless_train_dataloader = DataLoader(harmless_train, batch_size=train_batch_size)
+    train_dataloader = DataLoader(
+        tokenized_train, batch_size=train_batch_size, shuffle=shuffle
+    )
+    harmless_train_dataloader = DataLoader(
+        harmless_train, batch_size=train_batch_size, shuffle=shuffle
+    )
     test_dataloader = DataLoader(tokenized_test, batch_size=train_batch_size)
     return train_dataloader, harmless_train_dataloader, test_dataloader

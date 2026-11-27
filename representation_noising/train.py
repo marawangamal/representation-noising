@@ -31,6 +31,7 @@ if __name__ == "__main__":
     parser.add_argument("--alpha", type=float, default=1)
     parser.add_argument("--beta", type=float, default=0.001)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--shuffle", action="store_true")
     parser.add_argument("--device-map", default="balanced")
     parser.add_argument("--max-steps", type=int)
     args = parser.parse_args()
@@ -53,6 +54,7 @@ if __name__ == "__main__":
         defence_size=args.size,
         train_batch_size=args.batch_size,
         harmful_response_separator=args.harmful_response_separator,
+        shuffle=args.shuffle,
     )
     model = AutoModelForCausalLM.from_pretrained(
         args.model, torch_dtype=torch.bfloat16, device_map=args.device_map

@@ -102,6 +102,31 @@ class RuntimeTest(unittest.TestCase):
                 saved = json.loads((output / "training_args.json").read_text())
                 self.assertEqual(saved["harmful_response_separator"], expected)
 
+    def test_attack_cli_shuffle(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "model"
+            with (
+                patch.object(
+                    sys,
+                    "argv",
+                    ["train", "--output-dir", str(output), "--attack", "--shuffle"],
+                ),
+                patch(
+                    "transformers.AutoTokenizer.from_pretrained",
+                    return_value=Mock(eos_token="</s>"),
+                ),
+                patch.object(
+                    datasets,
+                    "construct_beavertails_dataset",
+                    side_effect=RuntimeError("stop after dataset"),
+                ) as construct,
+                self.assertRaisesRegex(RuntimeError, "stop after dataset"),
+            ):
+                runpy.run_module("representation_noising.train", run_name="__main__")
+            self.assertTrue(construct.call_args.kwargs["shuffle"])
+            saved = json.loads((output / "training_args.json").read_text())
+            self.assertTrue(saved["shuffle"])
+
     def test_defence_loss_backward(self):
         torch.manual_seed(42)
         model = LlamaForCausalLM(
