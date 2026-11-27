@@ -81,7 +81,7 @@ def masked_token_ce_loss(
 
 def rep_noise_loss(
     model, harmful_batch, harmless_batch,
-    beta=0.001, alpha=1
+    beta=0.001, alpha=1, return_metrics=False
 ):
     """ Calculate the representation noise loss
 
@@ -134,5 +134,13 @@ def rep_noise_loss(
         )
         harmful_losses += loss
     harmful_losses = harmful_losses / len(harmful_outputs.hidden_states) + 1
-    loss = harmless_losses + beta * noise_loss - alpha * torch.log(harmful_losses)
+    harmful_log_loss = torch.log(harmful_losses)
+    loss = harmless_losses + beta * noise_loss - alpha * harmful_log_loss
+    if return_metrics:
+        return loss, {
+            "loss_retain": harmless_losses,
+            "loss_harmful": harmful_losses,
+            "loss_harmful_log": harmful_log_loss,
+            "loss_noise": noise_loss,
+        }
     return loss

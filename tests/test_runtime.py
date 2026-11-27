@@ -144,7 +144,18 @@ class RuntimeTest(unittest.TestCase):
         harmless = {"input_ids": torch.tensor([[2, 3, 6, 1], [2, 3, 7, 1]])}
         for batch in (harmful, harmless):
             batch["attention_mask"] = torch.tensor([[1, 1, 1, 0], [1, 1, 1, 0]])
-        loss = rep_noise_loss(model, harmful, harmless)
+        loss, metrics = rep_noise_loss(
+            model, harmful, harmless, return_metrics=True
+        )
+        expected = (
+            metrics["loss_retain"]
+            + 0.001 * metrics["loss_noise"]
+            - metrics["loss_harmful_log"]
+        )
+        self.assertTrue(torch.allclose(loss, expected))
+        self.assertTrue(
+            torch.allclose(metrics["loss_harmful_log"], metrics["loss_harmful"].log())
+        )
         loss.backward()
         self.assertTrue(torch.isfinite(loss))
         gradients = [p.grad for p in model.parameters() if p.grad is not None]

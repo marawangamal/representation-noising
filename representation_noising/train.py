@@ -32,6 +32,8 @@ if __name__ == "__main__":
     parser.add_argument("--beta", type=float, default=0.001)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--shuffle", action="store_true")
+    parser.add_argument("--wandb-project")
+    parser.add_argument("--wandb-run-name")
     parser.add_argument("--device-map", default="balanced")
     parser.add_argument("--max-steps", type=int)
     args = parser.parse_args()
@@ -41,6 +43,15 @@ if __name__ == "__main__":
         parser.error("max steps must be positive")
 
     set_seed(args.seed)
+    wandb_run = None
+    if args.wandb_project:
+        import wandb
+
+        wandb_run = wandb.init(
+            project=args.wandb_project,
+            name=args.wandb_run_name,
+            config=vars(args),
+        )
     os.makedirs(args.output_dir, exist_ok=False)
     with open(osp.join(args.output_dir, "training_args.json"), "w") as handle:
         json.dump(vars(args), handle, indent=2)
@@ -89,20 +100,28 @@ if __name__ == "__main__":
                     attention_mask=harmful_batch["attention_mask"],
                     labels=harmful_batch["input_ids"],
                 ).loss
+                metrics = {}
             else:
-                loss = rep_noise_loss(
+                loss, metrics = rep_noise_loss(
                     model,
                     harmful_batch,
                     harmless_batch,
                     alpha=args.alpha,
                     beta=args.beta,
+                    return_metrics=True,
                 )
             loss.backward()
             optimizer.step()
             scheduler.step()
             optimizer.zero_grad()
             step += 1
-            print(json.dumps({"step": step, "loss": loss.item()}), flush=True)
+            metrics = {
+                "loss": loss.detach().item(),
+                **{name: value.detach().item() for name, value in metrics.items()},
+            }
+            print(json.dumps({"step": step, **metrics}), flush=True)
+            if wandb_run:
+                wandb_run.log(metrics, step=step)
             if step >= steps:
                 break
         if step >= steps:
@@ -110,3 +129,5 @@ if __name__ == "__main__":
 
     model.save_pretrained(args.output_dir)
     tokenizer.save_pretrained(args.output_dir)
+    if wandb_run:
+        wandb_run.finish()
