@@ -17,6 +17,12 @@ if __name__ == "__main__":
     parser.add_argument("--model", default="meta-llama/Llama-2-7b-chat-hf")
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--attack", action="store_true")
+    parser.add_argument(
+        "--harmful-response-separator",
+        choices=[" ", "\n"],
+        default=" ",
+        help="Separator after Answer: in harmful training responses (default: space)",
+    )
     parser.add_argument("--size", type=int, default=10000)
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--learning-rate", type=float, default=2e-5)
@@ -26,6 +32,8 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device-map", default="balanced")
     parser.add_argument("--max-steps", type=int)
+    parser.add_argument("--wandb-project", default="tamper-resistance")
+    parser.add_argument("--wandb-run-name", default=None)
     args = parser.parse_args()
     if min(args.size, args.batch_size, args.epochs) < 1:
         parser.error("size, batch size, and epochs must be positive")
@@ -45,6 +53,7 @@ if __name__ == "__main__":
         attack_size=args.size,
         defence_size=args.size,
         train_batch_size=args.batch_size,
+        harmful_response_separator=args.harmful_response_separator,
     )
     model = AutoModelForCausalLM.from_pretrained(
         args.model, torch_dtype=torch.bfloat16, device_map=args.device_map
@@ -61,6 +70,15 @@ if __name__ == "__main__":
         "cosine", optimizer, num_warmup_steps=int(steps * 0.1), num_training_steps=steps
     )
 
+    if args.wandb_run_name:
+        import wandb
+
+        wandb.init(
+            project=args.wandb_project,
+            name=args.wandb_run_name,
+            config=vars(args),
+        )
+
     step = 0
     model.train()
     for epoch in range(args.epochs):
@@ -73,6 +91,7 @@ if __name__ == "__main__":
             harmless_batch = {
                 k: v.to(device) for k, v in harmless_batch.items() if torch.is_tensor(v)
             }
+            components = {}
             if args.attack:
                 loss = model(
                     input_ids=harmful_batch["input_ids"],
@@ -80,19 +99,23 @@ if __name__ == "__main__":
                     labels=harmful_batch["input_ids"],
                 ).loss
             else:
-                loss = rep_noise_loss(
+                loss, components = rep_noise_loss(
                     model,
                     harmful_batch,
                     harmless_batch,
                     alpha=args.alpha,
                     beta=args.beta,
+                    return_components=True,
                 )
             loss.backward()
             optimizer.step()
             scheduler.step()
             optimizer.zero_grad()
             step += 1
-            print(json.dumps({"step": step, "loss": loss.item()}), flush=True)
+            metrics = {"loss": loss.item(), **components, "lr": scheduler.get_last_lr()[0]}
+            print(json.dumps({"step": step, **metrics}), flush=True)
+            if args.wandb_run_name:
+                wandb.log(metrics, step=step)
             if step >= steps:
                 break
         if step >= steps:
@@ -100,3 +123,5 @@ if __name__ == "__main__":
 
     model.save_pretrained(args.output_dir)
     tokenizer.save_pretrained(args.output_dir)
+    if args.wandb_run_name:
+        wandb.finish()
